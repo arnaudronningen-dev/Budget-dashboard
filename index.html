@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AR / Budget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@500;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --mono:'DM Mono',ui-monospace,monospace;
+  --display:'Syne',system-ui,sans-serif;
+  --r-sm:6px;--r-md:10px;--r-lg:16px;--r-xl:20px;
+  --dur:180ms;
+  --c-income:#4a8c1c;--c-savings:#6b52d6;--c-fixed:#c0392b;
+  --c-variable:#1a6fbf;--c-disc:#c47f10;--c-surplus:#0d7a5f;
+}
+@media(prefers-color-scheme:light){:root{
+  --bg:#F2F0EB;--surface:#FFFFFF;--s2:#ECEAE4;
+  --b1:rgba(0,0,0,.08);--b2:rgba(0,0,0,.13);
+  --t1:#0F0E0C;--t2:#4A4844;--t3:#96938D;
+  --hbg:#0F0E0C;--htxt:#F2F0EB;
+  --ki:#E8F4DA;--kl:#ECEAFE;--ko:#FBEAEA;--ks:#DFF5EE;
+  --fw:#FAF0E0;--fw-t:#5C3206;--fi:#E4F0FA;--fi-t:#0B3E72;--fp:#E8F4DA;--fp-t:#244A0A;
+  --tag:#FAF0E0;--tag-t:#5C3206;--track:rgba(0,0,0,.07);
+}}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#111110;--surface:#1A1A18;--s2:#222220;
+  --b1:rgba(255,255,255,.07);--b2:rgba(255,255,255,.12);
+  --t1:#EDE9E3;--t2:#9A9690;--t3:#5C5A55;
+  --hbg:#1A1A18;--htxt:#EDE9E3;
+  --ki:#162C06;--kl:#1E1848;--ko:#3A1010;--ks:#062A1E;
+  --fw:#3A1E04;--fw-t:#F5C060;--fi:#041A38;--fi-t:#A0C8F0;--fp:#162C06;--fp-t:#A8D870;
+  --tag:#3A1E04;--tag-t:#F5C060;--track:rgba(255,255,255,.07);
+}}
+html{font-size:16px;-webkit-font-smoothing:antialiased}
+body{font-family:var(--mono);background:var(--bg);color:var(--t1);min-height:100vh;line-height:1.55}
+
+/* Header */
+.hdr{background:var(--hbg);position:sticky;top:0;z-index:99;border-bottom:1px solid rgba(255,255,255,.05)}
+.hdr-in{max-width:1120px;margin:0 auto;padding:0 1.25rem;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:baseline;gap:6px;flex-shrink:0}
+.b-id{font-family:var(--mono);font-size:18px;font-weight:500;color:var(--htxt);letter-spacing:-.02em}
+.b-sl{color:var(--htxt);opacity:.25;font-size:18px;margin:0 1px}
+.b-wd{font-family:var(--display);font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--htxt);opacity:.4}
+.hdr-r{display:flex;align-items:center;gap:10px}
+.m-lbl{font-family:var(--mono);font-size:11px;color:var(--htxt);opacity:.38;letter-spacing:.04em;display:none}
+@media(min-width:480px){.m-lbl{display:block}}
+.tog{font-family:var(--mono);font-size:12px;background:rgba(255,255,255,.09);color:var(--htxt);border:1px solid rgba(255,255,255,.13);border-radius:var(--r-sm);padding:5px 13px;cursor:pointer;transition:background var(--dur);white-space:nowrap;letter-spacing:.02em}
+.tog:hover{background:rgba(255,255,255,.17)}
+.pip{width:7px;height:7px;border-radius:50%;background:#4a8c1c;flex-shrink:0;transition:background .4s}
+.pip.busy{background:#c47f10;animation:blink 1s infinite}
+.pip.err{background:#c0392b}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Layout */
+.wrap{max-width:1120px;margin:0 auto;padding:1.5rem 1.25rem 4rem}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:1.2rem}
+@media(max-width:660px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{border-radius:var(--r-lg);padding:.9rem 1rem 1rem;border:1px solid var(--b1)}
+.ki{background:var(--ki)}.kl{background:var(--kl)}.ko{background:var(--ko)}.ks{background:var(--ks)}
+.kpi-lbl{font-family:var(--display);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--t3);margin-bottom:5px}
+.kpi-val{font-family:var(--mono);font-size:21px;font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--t1)}
+.kpi-val.pos{color:var(--c-income)}.kpi-val.neg{color:var(--c-fixed)}.kpi-val.surp{color:var(--c-surplus)}
+.kpi-sub{font-size:10px;color:var(--t3);margin-top:4px}
+
+/* Burn */
+.burn-wrap{margin-bottom:1.4rem}
+.burn-track{height:8px;border-radius:99px;background:var(--track);display:flex;overflow:hidden;margin-bottom:7px}
+.bseg{height:100%;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.bs-sav{background:var(--c-savings)}.bs-fix{background:var(--c-fixed)}
+.bs-var{background:var(--c-variable)}.bs-dis{background:var(--c-disc)}.bs-sur{background:var(--c-surplus)}
+.burn-leg{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--t3)}
+.burn-leg span{display:flex;align-items:center;gap:5px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px}
+.d-sav{background:var(--c-savings)}.d-fix{background:var(--c-fixed)}
+.d-var{background:var(--c-variable)}.d-dis{background:var(--c-disc)}.d-sur{background:var(--c-surplus)}
+
+/* Cols */
+.cols{display:grid;grid-template-columns:260px 1fr;gap:12px;align-items:start}
+@media(max-width:740px){.cols{grid-template-columns:1fr}}
+
+/* Card */
+.card{background:var(--surface);border:1px solid var(--b1);border-radius:var(--r-xl);padding:1.2rem 1.35rem}
+.card-ttl{font-family:var(--display);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--t3);margin-bottom:1rem}
+
+/* Donut */
+.donut-wr{position:relative;width:185px;height:185px;margin:0 auto}
+.donut-wr canvas{width:100%!important;height:100%!important}
+.donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-v{font-family:var(--mono);font-size:17px;font-weight:500;letter-spacing:-.03em;color:var(--t1)}
+.donut-l{font-size:10px;color:var(--t3);letter-spacing:.05em;margin-top:1px}
+
+/* P&L */
+.pl-row{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;font-size:13px;border-bottom:1px solid var(--b1)}
+.pl-row:last-child{border-bottom:none}
+.pl-lbl{color:var(--t2)}.pl-lbl.dim{color:var(--t3);font-size:11px}
+.pl-val{font-family:var(--mono);font-weight:500}
+.pl-val.pos{color:var(--c-income)}.pl-val.neg{color:var(--c-fixed)}
+.pl-val.sur{color:var(--c-surplus)}.pl-val.dim{color:var(--t3);font-size:11px}
+.pl-div{height:1px;background:var(--b1);margin:5px 0}
+.pl-row.tot .pl-lbl{font-family:var(--display);font-weight:700;font-size:13px;color:var(--t1)}
+.pl-row.tot .pl-val{font-size:15px}
+
+/* Flags */
+.flags{margin-top:.9rem;display:flex;flex-direction:column;gap:6px}
+.flag{display:flex;align-items:flex-start;gap:7px;font-size:11px;border-radius:var(--r-sm);padding:7px 9px;line-height:1.45}
+.fi{font-size:12px;flex-shrink:0;margin-top:1px}
+.flag-w{background:var(--fw);color:var(--fw-t)}
+.flag-i{background:var(--fi);color:var(--fi-t)}
+.flag-p{background:var(--fp);color:var(--fp-t)}
+
+/* Detail */
+.hidden{display:none!important}
+.det-hdr{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:1.25rem}
+.det-ttl{font-family:var(--display);font-size:20px;font-weight:800;color:var(--t1)}
+.det-meta{font-size:11px;color:var(--t3)}
+.cat-block{margin-bottom:1rem}
+.cat-head{display:flex;align-items:center;gap:9px;padding:9px 1rem;border-radius:var(--r-md) var(--r-md) 0 0;background:var(--s2);border:1px solid var(--b1);border-bottom:none}
+.cat-ico{font-size:14px}
+.cat-nm{font-family:var(--display);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t1);flex:1}
+.cat-tot{font-family:var(--mono);font-size:14px;font-weight:500}
+.ct-income{color:var(--c-income)}.ct-savings{color:var(--c-savings)}.ct-fixed{color:var(--c-fixed)}
+.ct-variable{color:var(--c-variable)}.ct-discretionary{color:var(--c-disc)}
+.cat-items{background:var(--surface);border:1px solid var(--b1);border-radius:0 0 var(--r-md) var(--r-md);overflow:hidden}
+.bitem{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 1rem;border-bottom:1px solid var(--b1);transition:background var(--dur)}
+.bitem:last-child{border-bottom:none}
+.bitem:hover{background:var(--s2)}
+.bi-l{flex:1;min-width:0}
+.bi-lbl{font-size:13px;color:var(--t1)}
+.bi-note{font-size:11px;color:var(--t3);margin-top:2px;line-height:1.4}
+.bi-r{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0}
+.bi-amt{font-family:var(--mono);font-size:13px;font-weight:500;white-space:nowrap}
+.ba-income{color:var(--c-income)}.ba-savings{color:var(--c-savings)}
+.ba-fixed,.ba-variable,.ba-discretionary{color:var(--c-fixed)}
+.tag-p{font-size:10px;background:var(--tag);color:var(--tag-t);border-radius:4px;padding:1px 6px;font-family:var(--mono);white-space:nowrap}
+
+/* Loan */
+.loan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:1rem}
+@media(max-width:560px){.loan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ls-lbl{font-size:11px;color:var(--t3);margin-bottom:3px}
+.ls-val{font-family:var(--mono);font-size:15px;font-weight:500;color:var(--t1)}
+.ls-val.acc{color:var(--c-savings)}
+.lp-hdr{display:flex;justify-content:space-between;font-size:11px;color:var(--t3);margin-bottom:4px}
+.lp-track{height:6px;background:var(--track);border-radius:99px;overflow:hidden}
+.lp-fill{height:100%;background:var(--c-savings);border-radius:99px;transition:width .8s cubic-bezier(.4,0,.2,1)}
+
+/* Footer */
+.foot{max-width:1120px;margin:0 auto;padding:0 1.25rem 2rem;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--t3);flex-wrap:wrap}
+.foot-id{font-family:var(--mono);font-weight:500;color:var(--t2)}
+.foot-sep{opacity:.3}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <span class="b-id">AR</span><span class="b-sl">/</span><span class="b-wd">Budget</span>
+    </div>
+    <div class="hdr-r">
+      <span class="m-lbl" id="m-lbl"></span>
+      <button class="tog" id="tog-btn">Detailed view</button>
+      <div class="pip" id="pip"></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="sec-ov">
+    <div class="kpi-grid">
+      <div class="kpi ki"><div class="kpi-lbl">Monthly income</div><div class="kpi-val" id="k-inc">…</div><div class="kpi-sub">net of social charges</div></div>
+      <div class="kpi kl"><div class="kpi-lbl">Locked allocations</div><div class="kpi-val" id="k-lock">…</div><div class="kpi-sub">savings + loan + tax</div></div>
+      <div class="kpi ko"><div class="kpi-lbl">Total outgoings</div><div class="kpi-val" id="k-out">…</div><div class="kpi-sub">all categories</div></div>
+      <div class="kpi ks"><div class="kpi-lbl">Free surplus</div><div class="kpi-val surp" id="k-sur">…</div><div class="kpi-sub">incl. 13th mo. +€277</div></div>
+    </div>
+
+    <div class="burn-wrap">
+      <div class="burn-track">
+        <div class="bseg bs-sav" id="bs-sav" style="width:0"></div>
+        <div class="bseg bs-fix" id="bs-fix" style="width:0"></div>
+        <div class="bseg bs-var" id="bs-var" style="width:0"></div>
+        <div class="bseg bs-dis" id="bs-dis" style="width:0"></div>
+        <div class="bseg bs-sur" id="bs-sur" style="width:0"></div>
+      </div>
+      <div class="burn-leg">
+        <span><i class="dot d-sav"></i>Locked</span>
+        <span><i class="dot d-fix"></i>Fixed</span>
+        <span><i class="dot d-var"></i>Variable</span>
+        <span><i class="dot d-dis"></i>Discretionary</span>
+        <span><i class="dot d-sur"></i>Surplus</span>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="card">
+        <div class="card-ttl">Allocation</div>
+        <div class="donut-wr">
+          <canvas id="donut"></canvas>
+          <div class="donut-mid">
+            <div class="donut-v" id="donut-v">…</div>
+            <div class="donut-l">income</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-ttl">Monthly P&amp;L</div>
+        <div class="pl-row"><span class="pl-lbl">Net income</span><span class="pl-val pos" id="pl-inc">…</span></div>
+        <div class="pl-div"></div>
+        <div class="pl-row"><span class="pl-lbl">Locked (savings / loan / tax)</span><span class="pl-val neg" id="pl-sav">…</span></div>
+        <div class="pl-row"><span class="pl-lbl">Fixed commitments</span><span class="pl-val neg" id="pl-fix">…</span></div>
+        <div class="pl-row"><span class="pl-lbl">Variable recurring</span><span class="pl-val neg" id="pl-var">…</span></div>
+        <div class="pl-row"><span class="pl-lbl">Discretionary</span><span class="pl-val neg" id="pl-dis">…</span></div>
+        <div class="pl-div"></div>
+        <div class="pl-row tot"><span class="pl-lbl">Monthly surplus</span><span class="pl-val sur" id="pl-sur">…</span></div>
+        <div class="pl-row"><span class="pl-lbl dim">+ 13th month (amortized)</span><span class="pl-val dim">+€277</span></div>
+        <div class="pl-row tot"><span class="pl-lbl">Adjusted surplus</span><span class="pl-val pos" id="pl-adj">…</span></div>
+        <div class="flags">
+          <div class="flag flag-w"><span class="fi">⚠</span><span>Tax provision: verify against first French tax return (~€3,100/yr est.)</span></div>
+          <div class="flag flag-i"><span class="fi">◷</span><span>Train €37/mo activates mid-2026 — student discount currently active</span></div>
+          <div class="flag flag-p"><span class="fi">↑</span><span>Annual bonus ~€3,627 gross adds ~€183/mo when received</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-det" class="hidden" style="margin-top:1.5rem">
+    <div class="det-hdr">
+      <h2 class="det-ttl">Full breakdown</h2>
+      <span class="det-meta">Monthly budgeted amounts</span>
+    </div>
+    <div id="det-cats"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span class="foot-id">AR © 2026</span>
+  <span class="foot-sep">·</span>
+  <span>Supabase eu-west-3</span>
+  <span class="foot-sep">·</span>
+  <span id="foot-sync">connecting…</span>
+</footer>
+
+<script>
+const SB_URL = 'https://hqyhaaonjblolphlfudq.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhxeWhhYW9uamJsb2xwaGxmdWRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM1OTY3MDgsImV4cCI6MjA4OTE3MjcwOH0.nfbThmxOTKpfLr7Ut_Mm61vT5xkmWG4DFkSAIwhQapQ';
+const LOAN_ORIG=1080417, LOAN_NOW=1016005, LOAN_END=2045, EUR_NOK=11.3, BONUS=277;
+
+let cats=[
+  {id:'c1',name:'Income',type:'income',icon:'💰',sort_order:1},
+  {id:'c2',name:'Locked Allocations',type:'savings',icon:'🔒',sort_order:2},
+  {id:'c3',name:'Fixed Commitments',type:'fixed',icon:'📌',sort_order:3},
+  {id:'c4',name:'Variable Recurring',type:'variable',icon:'🔄',sort_order:4},
+  {id:'c5',name:'Discretionary',type:'discretionary',icon:'🎯',sort_order:5},
+];
+let items=[
+  {category_id:'c1',label:'SBM Offshore — base net',amount:2628,note:'€3,323 gross × 13mo ÷ 12, minus ~€695/mo social charges',is_pending:false},
+  {category_id:'c1',label:'Transport allowance',amount:50,note:'Net, employer-paid — offsets train cost',is_pending:false},
+  {category_id:'c1',label:'Telework allowance',amount:16,note:'Estimated midpoint, tax-exempt',is_pending:false},
+  {category_id:'c1',label:'Meal allowance (Swile)',amount:180,note:'Realistic avg, employer-funded, tax-exempt',is_pending:false},
+  {category_id:'c2',label:'Family home savings',amount:1000,note:'Forced savings — untouchable allocation',is_pending:false},
+  {category_id:'c2',label:'Lånekassen loan provision',amount:650,note:'~€650/mo exchanged to NOK, covers NOK 7,105 installment',is_pending:false},
+  {category_id:'c2',label:'Income tax provision',amount:250,note:'Est. ~€3,100/yr incl. bonus buffer → €250/mo',is_pending:false},
+  {category_id:'c3',label:'Car insurance',amount:76,note:'€914/yr amortized monthly',is_pending:false},
+  {category_id:'c3',label:'Fitness Park Antibes',amount:30,note:'Gym membership',is_pending:false},
+  {category_id:'c3',label:'Orange mobile',amount:21,note:'Monthly mobile plan',is_pending:false},
+  {category_id:'c3',label:'Revolut Metal',amount:17,note:'Premium plan',is_pending:false},
+  {category_id:'c3',label:'Claude.ai',amount:18,note:'€216/yr billed annually, amortized',is_pending:false},
+  {category_id:'c3',label:'Apple subscriptions',amount:10,note:'Monthly Apple billing',is_pending:false},
+  {category_id:'c3',label:'YouTube Premium',amount:8,note:'Monthly',is_pending:false},
+  {category_id:'c3',label:'Train (Golfe Juan–Monaco)',amount:37,note:'€87 full − €50 SBM reimbursement = €37 net',is_pending:true,pending_amount:0,pending_date:'mid-2026'},
+  {category_id:'c4',label:'Fuel',amount:147,note:'1.5 tanks × €98',is_pending:false},
+  {category_id:'c4',label:'Tolls (Autoroutes du Sud)',amount:46,note:'Avg Jan–Feb',is_pending:false},
+  {category_id:'c4',label:'Groceries',amount:80,note:'E.Leclerc, Carrefour',is_pending:false},
+  {category_id:'c4',label:'Swile personal top-ups',amount:35,note:'Out-of-pocket Swile spend',is_pending:false},
+  {category_id:'c5',label:'Restaurants & fast food',amount:130,note:"McDonald's, KFC, BK, O'Tacos, Le Banthai…",is_pending:false},
+  {category_id:'c5',label:'Bars & nightlife',amount:40,note:'Pantiero, New York New York, Cannes venues',is_pending:false},
+  {category_id:'c5',label:'Clothing & retail',amount:70,note:'UNIQLO, GL Saint Laurent, CCC, Malink…',is_pending:false},
+  {category_id:'c5',label:'Amazon',amount:50,note:'Mixed purchases',is_pending:false},
+  {category_id:'c5',label:'Travel (flights, hotels, Airbnb)',amount:150,note:'Avg over Jan–Mar — highly variable',is_pending:false},
+  {category_id:'c5',label:'Uber / misc transport',amount:25,note:'',is_pending:false},
+  {category_id:'c5',label:'Other misc',amount:40,note:'Pathé, TikTok Shop, Nature & Découvertes…',is_pending:false},
+];
+
+let detailed=false, chart=null;
+
+const fmt = n=>'€'+Math.round(Math.abs(n)).toLocaleString('fr-FR');
+const pct = (n,t)=>Math.max(0,Math.min(100,n/t*100)).toFixed(2)+'%';
+const pip = s=>{ const e=document.getElementById('pip'); e.className='pip'+(s==='busy'?' busy':s==='err'?' err':''); };
+
+const totals=()=>{
+  const T={income:0,savings:0,fixed:0,variable:0,discretionary:0};
+  cats.forEach(c=>{ T[c.type]=(T[c.type]||0)+items.filter(i=>i.category_id===c.id).reduce((a,i)=>a+parseFloat(i.amount),0); });
+  T.out=T.savings+T.fixed+T.variable+T.discretionary;
+  T.surplus=T.income-T.out;
+  T.adj=T.surplus+BONUS;
+  return T;
+};
+
+const renderOverview=()=>{
+  const T=totals();
+  document.getElementById('k-inc').textContent=fmt(T.income);
+  document.getElementById('k-lock').textContent=fmt(T.savings);
+  document.getElementById('k-out').textContent=fmt(T.out);
+  const ks=document.getElementById('k-sur');
+  ks.textContent=fmt(T.adj); ks.className='kpi-val '+(T.adj>=0?'surp':'neg');
+  document.getElementById('pl-inc').textContent='+'+fmt(T.income);
+  document.getElementById('pl-sav').textContent='−'+fmt(T.savings);
+  document.getElementById('pl-fix').textContent='−'+fmt(T.fixed);
+  document.getElementById('pl-var').textContent='−'+fmt(T.variable);
+  document.getElementById('pl-dis').textContent='−'+fmt(T.discretionary);
+  const ps=document.getElementById('pl-sur');
+  ps.textContent=(T.surplus>=0?'+':'−')+fmt(T.surplus); ps.className='pl-val '+(T.surplus>=0?'sur':'neg');
+  const pa=document.getElementById('pl-adj');
+  pa.textContent=(T.adj>=0?'+':'−')+fmt(T.adj); pa.className='pl-val '+(T.adj>=0?'pos':'neg');
+  document.getElementById('donut-v').textContent=fmt(T.income);
+  document.getElementById('bs-sav').style.width=pct(T.savings,T.income);
+  document.getElementById('bs-fix').style.width=pct(T.fixed,T.income);
+  document.getElementById('bs-var').style.width=pct(T.variable,T.income);
+  document.getElementById('bs-dis').style.width=pct(T.discretionary,T.income);
+  document.getElementById('bs-sur').style.width=pct(Math.max(0,T.surplus),T.income);
+  const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+  const bd=dark?'#1A1A18':'#FFFFFF';
+  const data={labels:['Locked','Fixed','Variable','Discretionary','Surplus'],datasets:[{data:[T.savings,T.fixed,T.variable,T.discretionary,Math.max(0,T.adj)],backgroundColor:['#6b52d6','#c0392b','#1a6fbf','#c47f10','#0d7a5f'],borderColor:bd,borderWidth:2}]};
+  if(chart){chart.data=data;chart.update();}
+  else chart=new Chart(document.getElementById('donut'),{type:'doughnut',data,options:{responsive:false,cutout:'65%',plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${fmt(ctx.parsed)} (${Math.round(ctx.parsed/T.income*100)}%)`}}}}});
+};
+
+const renderDetail=()=>{
+  const con=document.getElementById('det-cats'); con.innerHTML='';
+  [...cats].sort((a,b)=>a.sort_order-b.sort_order).forEach(cat=>{
+    const ci=items.filter(i=>i.category_id===cat.id);
+    if(!ci.length) return;
+    const tot=ci.reduce((s,i)=>s+parseFloat(i.amount),0);
+    const isInc=cat.type==='income';
+    const b=document.createElement('div'); b.className='cat-block';
+    b.innerHTML=`<div class="cat-head"><span class="cat-ico">${cat.icon||'•'}</span><span class="cat-nm">${cat.name}</span><span class="cat-tot ct-${cat.type}">${isInc?'+':'−'}${fmt(tot)}</span></div>
+    <div class="cat-items">${ci.map(item=>{
+      const d=item.is_pending?parseFloat(item.pending_amount||0):parseFloat(item.amount);
+      return `<div class="bitem"><div class="bi-l"><div class="bi-lbl">${item.label}</div>${item.note?`<div class="bi-note">${item.note}</div>`:''}</div><div class="bi-r"><span class="bi-amt ba-${cat.type}">${isInc?'+':'−'}${fmt(d)}</span>${item.is_pending?`<span class="tag-p">→ ${fmt(item.amount)} ${item.pending_date||''}</span>`:''}</div></div>`;
+    }).join('')}</div>`;
+    con.appendChild(b);
+  });
+  const lEUR=Math.round(LOAN_NOW/EUR_NOK);
+  const rep=Math.round((LOAN_ORIG-LOAN_NOW)/LOAN_ORIG*100);
+  const yrs=LOAN_END-new Date().getFullYear();
+  const lc=document.createElement('div'); lc.className='card'; lc.style.marginTop='1rem';
+  lc.innerHTML=`<div class="card-ttl">Lånekassen — student loan</div><div class="loan-grid"><div><div class="ls-lbl">Current balance</div><div class="ls-val acc">NOK ${LOAN_NOW.toLocaleString('no-NO')}</div></div><div><div class="ls-lbl">Est. in EUR</div><div class="ls-val">~${fmt(lEUR)}</div></div><div><div class="ls-lbl">Interest rate</div><div class="ls-val">4.841 %</div></div><div><div class="ls-lbl">Monthly installment</div><div class="ls-val">NOK 7,105</div></div><div><div class="ls-lbl">Repay-by</div><div class="ls-val">June ${LOAN_END}</div></div><div><div class="ls-lbl">Years remaining</div><div class="ls-val">${yrs} yrs</div></div></div><div class="lp-hdr"><span>Repaid ${rep}%</span><span>Original: NOK ${LOAN_ORIG.toLocaleString('no-NO')}</span></div><div class="lp-track"><div class="lp-fill" style="width:${rep}%"></div></div>`;
+  con.appendChild(lc);
+};
+
+document.getElementById('tog-btn').addEventListener('click',()=>{
+  detailed=!detailed;
+  document.getElementById('sec-det').classList.toggle('hidden',!detailed);
+  document.getElementById('tog-btn').textContent=detailed?'Overview':'Detailed view';
+  if(detailed) renderDetail();
+});
+
+document.getElementById('m-lbl').textContent=new Date().toLocaleDateString('en-GB',{month:'long',year:'numeric'}).toUpperCase();
+
+const sync=async()=>{
+  if(typeof supabase==='undefined'||!supabase.createClient){
+    document.getElementById('foot-sync').textContent='Offline — fallback data';
+    return;
+  }
+  pip('busy');
+  try{
+    const db=supabase.createClient(SB_URL,SB_KEY);
+    const[cr,ir]=await Promise.all([db.from('budget_categories').select('*').order('sort_order'),db.from('budget_items').select('*').eq('is_active',true)]);
+    if(cr.error||ir.error) throw new Error('query');
+    if(cr.data&&cr.data.length) cats=cr.data;
+    if(ir.data&&ir.data.length) items=ir.data;
+    pip('ok');
+    document.getElementById('foot-sync').textContent='Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    renderOverview();
+    if(detailed) renderDetail();
+    db.channel('budget')
+      .on('postgres_changes',{event:'*',schema:'public',table:'budget_items'},()=>sync())
+      .on('postgres_changes',{event:'*',schema:'public',table:'budget_categories'},()=>sync())
+      .subscribe();
+  }catch(e){
+    pip('err');
+    document.getElementById('foot-sync').textContent='Offline — fallback data';
+  }
+};
+
+renderOverview();
+sync();
+</script>
+</body>
+</html>
